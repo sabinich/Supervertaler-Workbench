@@ -2,7 +2,9 @@
 
 This guide builds Supervertaler Workbench as a Linux `.AppImage` from the current repository.
 
-**Based on session experience:** The AppImage build process works, but the resulting binary needs proper AppRun scripting and desktop integration. The okapi-sidecar is required for full file format support.
+**Tested on:** Arch Linux (kernel 7.3.4-3-MANJARO) with Python 3.14.9, PyInstaller 6.22.3, and appimagetool (continuous build from 2023-03-08).
+
+**Note on okapi-sidecar:** The application launches without the okapi-sidecar but has limited file format support (no DOCX, XLSX, PPTX, HTML, IDML, XLIFF, TMX, PO import/export). For full functionality, download the okapi-sidecar JAR and JRE bundles and place them alongside the AppImage, or provide them via a separate directory.
 
 ## Prerequisites
 
@@ -18,7 +20,7 @@ This guide builds Supervertaler Workbench as a Linux `.AppImage` from the curren
 git clone https://github.com/Supervertaler/Supervertaler-Workbench.git
 cd Supervertaler-Workbench
 
-# Create and activate a virtual environment (recommended but not strictly required)
+# Create and activate a virtual environment (recommended)
 python3 -m venv .venv-build
 source .venv-build/bin/activate
 
@@ -28,13 +30,24 @@ pip install -e .
 pip install -r requirements.txt
 ```
 
-Build the executable using the project's spec file:
+### Linux-specific note on keyring
+
+The project's `Supervertaler.spec` includes `keyring.backends.macOS` in the hiddenimports list. On Linux, this backend is not applicable. You have two options:
+
+1. **Use the spec as-is** - the build will succeed; the missing macOS keyring backend is simply not needed on Linux
+2. **Create a Linux-specific spec** - copy `Supervertaler.spec` to `Supervertaler-linux.spec` and remove the macOS-specific imports
+
+For the build to work on Linux, ensure `keyring` is installed (it is, via `requirements.txt`). The default backend on Linux is Secret Service (via libsecret).
+
+### Build command
 
 ```bash
 pyinstaller --noconfirm --clean Supervertaler.spec
 ```
 
 This creates `dist/Supervertaler/` containing the bundled application.
+
+> **Note:** The spec file references `assets/icon.ico` (Windows format). PyInstaller on Linux will warn but still build. If you need a Linux icon, create a Linux-specific spec that references `assets/icon_256x256.png` or `assets/icon.icns` instead.
 
 ## Step 2: Prepare AppImage directory structure
 
@@ -49,14 +62,13 @@ cp -r dist/Supervertaler/* /path/to/Supervertaler/AppImage/
 cat > /path/to/Supervertaler/AppImage/AppRun << 'EOF'
 #!/bin/bash
 # AppImage entry point
-# The binary is embedded at /usr/bin/supervertaler inside the squashfs
-# We need to exec the binary from the squashfs root
+# The binary is embedded in the squashfs at /Supervertaler/Supervertaler
 dir="$(dirname "$(readlink -f "${0}")")"
 exec "${dir}/Supervertaler" "$@"
 EOF
 chmod +x /path/to/Supervertaler/AppImage/AppRun
 
-# Create desktop entry
+# Create desktop entry (mandatory - appimagetool aborts without this)
 cat > /path/to/Supervertaler/AppImage/Supervertaler.desktop << 'EOF'
 [Desktop Entry]
 Name=Supervertaler
@@ -69,8 +81,9 @@ EOF
 
 # Copy the icon (256x256 is recommended)
 cp assets/icon_256x256.png /path/to/Supervertaler/AppImage/Supervertaler.png
-EOF
 ```
+
+**Important:** Do not include a stray `EOF` after the icon copy command. The here-doc for `AppRun` and `Supervertaler.desktop` each require their own closing `EOF`, but the `cp` command is not a here-doc and should not have one.
 
 ## Step 3: Build the AppImage
 
@@ -102,24 +115,25 @@ chmod +x Supervertaler-x86_64.AppImage
 
 If the AppImage crashes on launch:
 
-1. **Check the AppRun script** - ensure it correctly references the binary path
-2. **Verify the desktop entry** - the `Exec` field should match the binary name
+1. **Check the AppRun script** - ensure it correctly references the binary path (relative path from the squashfs root)
+2. **Verify the desktop entry** - the `Exec` field should match the binary name (`/Supervertaler`)
 3. **Check icons** - ensure `Supervertaler.png` exists and is accessible
 
 ### Troubleshooting from session experience:
 
-- **Core dump on launch**: The AppImage was created but `AppRun` was initially pointing to `/usr/bin/supervertaler` which didn't exist. Fixed by using a relative path `${dir}/Supervertaler`.
+- **Core dump on launch**: The AppRun script must use a relative path (`${dir}/Supervertaler`) not an absolute path like `/usr/bin/supervertaler`. The squashfs mounts at a temporary directory and the AppRun is executed from there.
 - **Desktop file not found error**: appimagetool requires a `.desktop` file. Create one as shown above.
-- **Icon not found**: appimagetool warns about missing `.png/.svg/.xpm` files. Copy the icon as shown.
-- **Okapi sidecar**: The application launches without the okapi-sidecar but has limited file format support (no DOCX, XLSX, PPTX, HTML, IDML, XLIFF, TMX, PO import/export). For full functionality, download the okapi-sidecar JAR and JRE and place them alongside the AppImage, or provide them via a separate directory.
+- **Icon not found warning**: appimagetool warns about missing `.png/.svg/.xpm` files. Copy the icon as shown. The warning is non-fatal.
+- **Okapi sidecar**: The application launches without the okapi-sidecar but has limited file format support. For full functionality, download the okapi-sidecar JAR and JRE bundles from GitHub releases and place them appropriately.
 
 ## Notes
 
 - The AppImage is a self-contained executable that bundles all Python dependencies via PyInstaller
 - **Okapi sidecar**: Required for full file format support. The JAR and JRE bundles need to be available. See `BUILD_MACOS.md` section 2 for okapi-sidecar build instructions (adapted for Linux).
 - The icon `assets/icon_256x256.png` is used for the AppImage; you can replace it with your own
-- For ARM66 systems, you may need to build separately or use QEMU user-mode emulation
+- For ARM64 systems, you may need to build separately or use QEMU user-mode emulation
 - The `.desktop` file is mandatory for appimagetool - do not skip this step
+- The spec file `Supervertaler.spec` is the Windows build spec. It works on Linux but produces warnings about icon format and macOS-specific hiddenimports
 
 ## Quick test after build
 
