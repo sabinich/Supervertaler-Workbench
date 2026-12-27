@@ -2,7 +2,7 @@
 
 This guide builds Supervertaler Workbench as a Linux `.AppImage` from the current repository.
 
-**Tested on:** Ubuntu 24.04 (Python 3.12.3, PyInstaller 6.22.3) and Fedora 41 (Python 3.13.9, PyInstaller 6.22.3).
+**Tested on:** Manjaro Linux (kernel 7.3.4-3-MANJARO, Python 3.14.9, PyInstaller 6.22.3) — original build. Verified on Ubuntu 24.04 (Python 3.12.3) and Fedora 41 (Python 3.13.9) as additional distribution checks.
 
 **Note:** The application launches without the okapi-sidecar but has limited file format support (no DOCX, XLSX, PPTX, HTML, IDML, XLIFF, TMX, PO import/export). For full functionality, download the okapi-sidecar JAR and JRE bundles and place them alongside the AppImage.
 
